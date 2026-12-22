@@ -15,7 +15,7 @@ GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tar
 ## 当前状态（2026-12-23）
 
 - GitHub：fork 已建立；`main` 已推送，`v0.1.0` tag 与 GitHub Release 附件已发布。
-- npm：**尚未发布**。本机 `npm whoami` 返回 `ENEEDAUTH`；首次发布需账号所有者在本机浏览器完成 `npm login --auth-type=web` 与 2FA，随后运行 `npm run release`。脚本若发现 GitHub 同 tag Release 与附件已存在，会回读并核对摘要，再补发 npm。
+- npm：**尚未发布**。本机已登录（`npm whoami` 成功），但直接 publish 收到 registry 的 `E403`：账号要求写操作 2FA。普通 `npm login --auth-type=web` 会话不足以绕过，必须再提供一次验证器 OTP。在真正的交互终端运行 `npm run release`，脚本会隐藏输入提示 OTP 并只重试一次；无人值守时可由账号所有者仅在单次命令设置 `NPM_OTP` 环境变量，脚本不保存也不打印 OTP。脚本若发现 GitHub 同 tag Release 与附件已存在，会回读并核对摘要，再补发 npm。
 - 本机主 profile 已安装并启用插件；备份位于 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031`。
 
 ## 一次性登录
@@ -62,7 +62,7 @@ npm whoami                     # 必须输出 npm 账号名
 - 打包：在可丢弃目录 `.release/` 重新 `npm pack`，检查不含 `node_modules`、`.env`、临时目录；记录 tarball SHA256 与 npm integrity。
 - 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
 - GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。
-- npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。不重新打包，确保字节与 GitHub 附件一致。
+- npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。遇到 2FA 要求时在交互终端隐藏输入 OTP，并通过子进程环境变量 `npm_config_otp` 仅传给本次 publish；不写配置、不打印 OTP、不重新打包，确保字节与 GitHub 附件一致。
 - 回读验证：查询 npm 同版本 version/dist.integrity/dist-tags/tarball、GitHub Release 附件 digest 与远端 main commit；全部匹配后写 `.release/release-manifest.json`（含 commit、URLs、SHA256、integrity）。最终输出 `SYNC_OK`。
 - 半途失败：脚本可重试。Git 已推/Release 已建而 npm 超时，不会重复上传；同版本字节匹配则跳过 npm publish，继续核对两端。若 npm 已有同版本不同字节，不覆盖，提升版本重发。
 

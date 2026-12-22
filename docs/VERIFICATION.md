@@ -81,4 +81,4 @@
 - 该安装是跟随本地源码目录的链接；源码更新后仍需重新启用/重载插件行并复验，发布产物与本地源码要从同一提交打出。
 - 主会话加载后实际调用：`mcp_lazy {action:"search", query:"argus get_overview", limit:3}` 返回候选但不暴露 schema；`mcp_lazy {action:"load", tools:["mcp__argus__get_overview"]}` 返回已暴露 1/64；下一步真实调用 `mcp__argus__get_overview` 成功，返回本机 CPU/内存/磁盘/网络/GPU 等实时数据。
 - GitHub 消费验证：从已推送的 fork 在隔离 profile `gh-consumer` 执行 `dsh plugin --profile gh-consumer add github:Lo4us/dsh-mcp-lazy` 退出 0，安装包版本 0.1.0、repository 指向 fork；真实 headless 通过本地 mock MCP/LLM 运行退出 0，输出 `PLUGIN_OK router=true nativeLoader=true`，初始 28 工具仅见原生 loader，加载后 29 工具含 lab echo 且实际调用成功。下载的 GitHub Release tarball 与本地最终构建 SHA256 一致。
-- npm：`npm whoami` 在本机为 `ENEEDAUTH`，浏览器登录需账号所有者在场；npm 发布尚未完成，待 `npm login --auth-type=web` 后运行 `npm run release` 续发同一份已验收字节。
+- npm：账号所有者已在本机完成 web 登录；首次直接 publish 返回 `E403`，registry 明确要求写操作 2FA/可绕过 2FA 的 granular token。GitHub 附件已发布；`npm run release` 已改为在交互终端隐藏输入一次性 OTP 后重试，不保存 OTP。npm 发布尚未完成，待在交互终端运行 `npm run release` 输入验证码后继续核对 registry integrity。

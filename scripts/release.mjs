@@ -168,6 +168,78 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function needsOtp(result) {
+  return /two-factor authentication|one-time password|EOTP|403.*2fa|bypass 2fa/i.test(`${result?.stdout ?? ''}\n${result?.stderr ?? ''}`)
+}
+
+async function promptOtp() {
+  process.stdout.write('release: npm requires a 2FA one-time password. Enter OTP (input hidden): ')
+  const stdin = process.stdin
+  stdin.setRawMode(true)
+  stdin.resume()
+  stdin.setEncoding('utf8')
+  return new Promise((resolve, reject) => {
+    let value = ''
+    const cleanup = () => {
+      stdin.off('data', onData)
+      stdin.setRawMode(false)
+      stdin.pause()
+    }
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === '\u0003') {
+          cleanup()
+          process.stdout.write('\n')
+          reject(new Error('OTP entry cancelled; no npm publication occurred'))
+          return
+        }
+        if (ch === '\r' || ch === '\n') {
+          cleanup()
+          process.stdout.write('\n')
+          resolve(value.trim())
+          return
+        }
+        if (ch === '\u007f' || ch === '\b') {
+          if (value.length > 0) {
+            value = value.slice(0, -1)
+            process.stdout.write('\b \b')
+          }
+          continue
+        }
+        if (ch >= ' ' && ch <= '~') {
+          value += ch
+          process.stdout.write('*')
+        }
+      }
+    }
+    stdin.on('data', onData)
+  })
+}
+
+async function publishToNpm(artifact) {
+  log(`publishing ${artifact.filename} to npm with dist-tag ${distTag}`)
+  const args = ['publish', artifact.relative, '--access', 'public', '--tag', distTag, '--ignore-scripts', '--registry', 'https://registry.npmjs.org/']
+  let result = npm(args, { allowFail: true })
+  if (result.status !== 0 && needsOtp(result)) {
+    let otp = process.env.NPM_OTP
+    if (!otp && process.stdin.isTTY && process.stdout.isTTY) otp = await promptOtp()
+    if (otp) {
+      const clean = otp.trim()
+      if (!/^\d{6,8}$/.test(clean)) fail('OTP must be the 6-digit authenticator code (or 8-digit backup code). No npm publication occurred.')
+      log('retrying npm publish with the one-time password')
+      result = npm(args, { allowFail: true, env: { npm_config_otp: clean } })
+    }
+  }
+  if (result.stdout) process.stdout.write(result.stdout)
+  if (result.stderr) process.stderr.write(result.stderr)
+  if (result.status !== 0) {
+    if (needsOtp(result)) {
+      fail('npm requires a 2FA one-time password for publishing. npm login alone is not enough when the account requires 2FA for writes. No npm publication occurred; the GitHub release is already verified. Run `npm run release` in an interactive terminal to enter the OTP when prompted (or set NPM_OTP for that single command).')
+    }
+    fail(`npm publish failed (${result.status})`, result)
+  }
+}
+
 let artifact
 try {
   log(`${name}@${version} -> GitHub ${githubRepo} and npm (${distTag}${prerelease ? ', GitHub prerelease' : ''})`)
@@ -245,10 +317,7 @@ try {
     fail(`GitHub asset digest mismatch: ${asset.digest}`)
   }
 
-  if (!npmAlready) {
-    log(`publishing ${artifact.filename} to npm with dist-tag ${distTag}`)
-    npm(['publish', artifact.relative, '--access', 'public', '--tag', distTag, '--ignore-scripts', '--registry', 'https://registry.npmjs.org/'], { inherit: true })
-  }
+  if (!npmAlready) await publishToNpm(artifact)
   let npmVerified
   for (let attempt = 0; attempt < 15; attempt += 1) {
     const view = npm(['view', `${name}@${version}`, 'version', 'dist.integrity', 'dist.tarball', 'dist-tags', '--json'], { allowFail: true })
