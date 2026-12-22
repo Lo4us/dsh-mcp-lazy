@@ -79,3 +79,6 @@
 - 实际 profile manifest 已包含 bundle `dsh-mcp-lazy-plus` 和依赖 `link:C:/Daily/dsh-mcp-lazy-plus`；安装目录内 `index.js` / `lib/core.js` 与源码 SHA256 一致。
 - 在当前主会话实际调用新工具 `mcp_lazy {action:"status"}` 返回：`managedServers=15, managedTools=222, schemaBytes=665169, retention=turn, maxExposedTools=64`，`agentExposed (0)`，`agentHidden: 222`。这证明当前主 profile 中插件已经加载并把实际 15 台/222 个 MCP 工具隐藏，先前“预计可收起 222 个”从投影变成当前运行状态；主会话尚未在新请求里重新抓整包字节，因此不把 136,399 B 的投影写成主会话实测。
 - 该安装是跟随本地源码目录的链接；源码更新后仍需重新启用/重载插件行并复验，发布产物与本地源码要从同一提交打出。
+- 主会话加载后实际调用：`mcp_lazy {action:"search", query:"argus get_overview", limit:3}` 返回候选但不暴露 schema；`mcp_lazy {action:"load", tools:["mcp__argus__get_overview"]}` 返回已暴露 1/64；下一步真实调用 `mcp__argus__get_overview` 成功，返回本机 CPU/内存/磁盘/网络/GPU 等实时数据。
+- GitHub 消费验证：从已推送的 fork 在隔离 profile `gh-consumer` 执行 `dsh plugin --profile gh-consumer add github:Lo4us/dsh-mcp-lazy` 退出 0，安装包版本 0.1.0、repository 指向 fork；真实 headless 通过本地 mock MCP/LLM 运行退出 0，输出 `PLUGIN_OK router=true nativeLoader=true`，初始 28 工具仅见原生 loader，加载后 29 工具含 lab echo 且实际调用成功。下载的 GitHub Release tarball 与本地最终构建 SHA256 一致。
+- npm：`npm whoami` 在本机为 `ENEEDAUTH`，浏览器登录需账号所有者在场；npm 发布尚未完成，待 `npm login --auth-type=web` 后运行 `npm run release` 续发同一份已验收字节。
