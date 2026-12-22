@@ -12,6 +12,12 @@
 
 GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tarball 三者必须来自同一工作树与同一份打包字节。
 
+## 当前状态（2026-12-23）
+
+- GitHub：fork 已建立；`main` 已推送，`v0.1.0` tag 与 GitHub Release 附件已发布。
+- npm：**尚未发布**。本机 `npm whoami` 返回 `ENEEDAUTH`；首次发布需账号所有者在本机浏览器完成 `npm login --auth-type=web` 与 2FA，随后运行 `npm run release`。脚本若发现 GitHub 同 tag Release 与附件已存在，会回读并核对摘要，再补发 npm。
+- 本机主 profile 已安装并启用插件；备份位于 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031`。
+
 ## 一次性登录
 
 ```powershell

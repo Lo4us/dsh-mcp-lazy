@@ -120,7 +120,7 @@ npm run smoke
 
 ## 发布与双端同步
 
-本仓库的 npm 包为 [dsh-mcp-lazy-plus](https://www.npmjs.com/package/dsh-mcp-lazy-plus)，GitHub fork 为 [Lo4us/dsh-mcp-lazy](https://github.com/Lo4us/dsh-mcp-lazy)。每次更新先在旧版 Desktop 上完成适配和全部门禁，再运行 `npm run release` 同步推送 GitHub `main`、创建 `v<version>` tag 与 GitHub Release，并发布同一份 tarball 到 npm；脚本最后会核对两端版本。完整步骤和回滚方式见 [docs/RELEASING.md](docs/RELEASING.md)。升级 Desktop 前的前置适配见 [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)。
+GitHub fork 为 [Lo4us/dsh-mcp-lazy](https://github.com/Lo4us/dsh-mcp-lazy)，最新 Release 附件是同一份可安装 tarball；目标 npm 包名为 `dsh-mcp-lazy-plus`。当前本机尚未登录 npm，npm 发布待账号所有者完成 `npm login --auth-type=web`；当前可直接用上面的 GitHub 或 tarball 方式安装。登录后每次更新先在旧版 Desktop 上完成适配和全部门禁，再运行 `npm run release` 同步推送 GitHub `main`、创建 `v<version>` tag 与 GitHub Release，并发布同一份 tarball 到 npm；脚本最后会核对两端版本。完整步骤和回滚方式见 [docs/RELEASING.md](docs/RELEASING.md)。升级 Desktop 前的前置适配见 [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)。
 
 ## 目录
 

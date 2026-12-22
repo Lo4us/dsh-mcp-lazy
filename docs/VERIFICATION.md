@@ -63,11 +63,11 @@
    相对 eager 基线，初始工具数 38→27（少 11 个），工具字节 75,016→24,723（**-50,293 B，-67.0%**）。在保留原始请求体的那次运行中，整请求体 88,284→37,991 B（**-50,293 B，-57.0%**），系统提示字节两者均为 3,560。`search` 后整请求体因多了工具结果消息为 39,599 B；`load` 后 41,125 B。模型实际调用 `mcp__lab__echo_probe` 得到 `ECHO:hello` 并输出 `PLUGIN_OK router=true`。
 
 4. **原生共存现已包含在最终 `npm run smoke` 自动门禁中**：另起隔离 profile `smoke-coexist`，其中 lab 为 eager、`serverName: foo__bar` 为原生 on-demand（合法名字含 `__`）。最终产物运行输出 `PLUGIN_OK router=true nativeLoader=true`：初始 28 工具，MCP 工具仅 `mcp__foo__bar__load_tools`；搜索后仍是它；加载 lab echo 后 29 工具，MCP 工具并存为 `mcp__foo__bar__load_tools` 与 `mcp__lab__echo_probe`。确认原生 loader 既未被隐藏也未被本插件接管，并实测了 review 指出的 `__` serverName 边界。
-5. 主 profile 未改动；未调用真实模型提供方；未在运行中的 Desktop GUI 安装。全量主 profile 的收益是**投影**：按当前 header 的 222 个 MCP 工具/665,169 B 全部可由本插件管理、保留 111 个非 MCP 工具估算，工具 JSON 从 800,487 B → 约 134,984 B + 实测路由 schema 1,415 B = **136,399 B，约 -83.0%**，工具数 333→112。实际值受 native 豁免、alwaysVisible 和运行中其他插件动态改动影响，未在主 profile 实测。
+5. 最初隔离验证阶段主 profile 未改动，后续已按用户授权安装并验证（见第 4 节）；未调用真实模型提供方。全量主 profile 的整请求字节收益仍是**投影**：按当前 header 的 222 个 MCP 工具/665,169 B 全部可由本插件管理、保留 111 个非 MCP 工具估算，工具 JSON 从 800,487 B → 约 134,984 B + 实测路由 schema 1,415 B = **136,399 B，约 -83.0%**，工具数 333→112。实际值受 native 豁免、alwaysVisible 和运行中其他插件动态改动影响；第 4 节的 `mcp_lazy.status` 已实测隐藏 222 个、665,169 B，但主会话尚未重新抓整包字节，因此 136,399 B 不是整包实测。
 
 ### 3.2 未覆盖 / 限制
 
-- 主 `desktop` profile 全量 GUI：未安装启用，未验证插件管理页实际标题/图标渲染与全部 40+ 插件共存；只读投影不是运行结果。
+- 主 `desktop` profile：后续已安装启用并由主会话 `mcp_lazy.status` 确认运行；尚未验证插件管理页实际标题/图标渲染、全部 40+ 插件的 GUI 回归以及真实模型请求。
 - 未连接真实模型 API；验证的是实际出站请求体与真实 DSH 工具调度，不评估具体模型路由对工具新增消息的兼容。当前 pi-ai OpenAI-completions 路由在每次请求发送完整当前工具列表，DSH 也会记录工具增删；若换到不支持中途声明变化的协议，应追加相应 smoke。
 - `sticky` 在同一存活 Agent 的跨轮保留仅单元测试验证（headless 一进程只跑一轮后退出，无法用多次 headless 进程模拟同一存活 Agent）；已实测的是默认 `turn` 的下一次冷 resume 重新隐藏，以及发现 Host 重启后内存态不会保留，因此命名不用 `session` 避免误解。错误/中止回合不触发 `agent/turn-stopping` 的情况由 `session/event` 的持久 `turn/end` + 下一轮 `turn/start` 兜底，已由单元事件替身覆盖；真实模型的失败/取消注入未纳入本次自动 smoke。
 - 不提供连接层懒启动/进程保温（原生 `dsh-mcp-client` 持有连接与执行）；不是 Docker/Linux/macOS/其他 DSH 版本的兼容声明。

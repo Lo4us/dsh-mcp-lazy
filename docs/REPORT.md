@@ -95,7 +95,7 @@
 {"action":"status"}
 ```
 
-新加载工具**下一步**才可调用，不要在同一个助手消息里与 `mcp_lazy` 并发调用刚加载工具。配置项：`retention: turn|sticky`（默认 `turn`）、`maxExposedTools`（默认 64）、`searchLimit`（默认 8）、`alwaysVisible`（默认 `[]`）。包没有外部 npm 依赖，可 `dsh plugin --profile desktop add file:C:/Daily/dsh-mcp-lazy-plus` 或在 Plugins → Add plugin 选择目录；此操作影响主 profile，本轮**未自动执行**。
+新加载工具**下一步**才可调用，不要在同一个助手消息里与 `mcp_lazy` 并发调用刚加载工具。配置项：`retention: turn|sticky`（默认 `turn`）、`maxExposedTools`（默认 64）、`searchLimit`（默认 8）、`alwaysVisible`（默认 `[]`）。包没有外部 npm 依赖，可 `dsh plugin --profile desktop add file:C:/Daily/dsh-mcp-lazy-plus` 或在 Plugins → Add plugin 选择目录；此操作影响主 profile；该安装随后已按用户确认执行，见文末后续执行记录。
 
 ### 真实验证与数字
 
@@ -111,7 +111,7 @@
 | `load` 后下一步 | 28 | 25,810 | 仅新增 `mcp__lab__echo_probe` |
 | 下一轮冷 resume | 27 | 24,723 | 自动重新隐藏 |
 
-模型实际调用加载出的 MCP echo 工具得到 `ECHO:hello`，最终退出 0 输出 `PLUGIN_OK router=true`。初始工具字节下降 50,293 B（67.0%），整请求体 88,284→37,991 B（57.0%）。同一自动 smoke 另起 profile 验证原生共存：一台合法名字 `serverName: foo__bar` 的原生 on-demand 服务器初始仅显示 `mcp__foo__bar__load_tools`（28 个工具）；加载 lab echo 后为 29 个，两个原生/插件 MCP 工具并存，loader 未被隐藏或接管。全部原始证据与未覆盖范围见 `docs/VERIFICATION.md`。**主 profile 未装，当前全量收益是投影**：222 个 MCP 工具约 665 KB 可收起，工具 JSON 预计 ~800 KB→~136 KB（-83%），不是主 profile 实测值。
+模型实际调用加载出的 MCP echo 工具得到 `ECHO:hello`，最终退出 0 输出 `PLUGIN_OK router=true`。初始工具字节下降 50,293 B（67.0%），整请求体 88,284→37,991 B（57.0%）。同一自动 smoke 另起 profile 验证原生共存：一台合法名字 `serverName: foo__bar` 的原生 on-demand 服务器初始仅显示 `mcp__foo__bar__load_tools`（28 个工具）；加载 lab echo 后为 29 个，两个原生/插件 MCP 工具并存，loader 未被隐藏或接管。全部原始证据与未覆盖范围见 `docs/VERIFICATION.md`。**主 profile 后续安装后 `mcp_lazy.status` 已实测隐藏 222 个、665,169 B**；整包工具字节 136,399 B 仍是从捕获 header 做的投影，不是主会话重新抓包值。
 
 ## 4. 升级适配机制
 
@@ -126,5 +126,5 @@
 ### 后续执行记录
 
 - **部署目标已确认并执行**：用户要求直接安装到当前 profile。`plugin_manager install_bundle` 返回 `application: applied`；主会话 `mcp_lazy.status` 实测 `managedServers=15, managedTools=222, hidden=222`，并保留安装前 profile 备份。
-- **(待补充：发布形态)** 是否需要 Client 设置页/斜杠命令与 npm registry 发布？当前交付为本地 Host-only 外部 bundle 与 tarball。
-- 已知但非阻塞：`sticky` 不跨 Host 重启持久化；未做连接层懒启动；真实模型 API 与全量主 profile GUI 未做端到端验收。
+- **发布形态已确认并部分执行**：用户指定 fork 原仓库并同步发布 GitHub 与 npm。GitHub fork `Lo4us/dsh-mcp-lazy` 已推送 `main`、`v0.1.0` tag 与 Release 附件；目标 npm 包名 `dsh-mcp-lazy-plus`。本机 `npm whoami` 返回 `ENEEDAUTH`，npm 发布待账号所有者完成 `npm login --auth-type=web` 后执行 `npm run release` 续发。Client 设置页/斜杠命令不在此版本。
+- 已知但非阻塞：`sticky` 不跨 Host 重启持久化；未做连接层懒启动；真实模型 API、插件管理页渲染与全部 40+ 插件 GUI 回归未做端到端验收。
