@@ -219,7 +219,9 @@ async function promptOtp() {
 async function publishToNpm(artifact) {
   log(`publishing ${artifact.filename} to npm with dist-tag ${distTag}`)
   const args = ['publish', artifact.relative, '--access', 'public', '--tag', distTag, '--ignore-scripts', '--registry', 'https://registry.npmjs.org/']
-  let result = npm(args, { allowFail: true })
+  // Override an outer `npm run release --silent`: capture registry errors so
+  // 2FA detection and diagnostics still work.
+  let result = npm(args, { allowFail: true, env: { npm_config_loglevel: 'error' } })
   if (result.status !== 0 && needsOtp(result)) {
     let otp = process.env.NPM_OTP
     if (!otp && process.stdin.isTTY && process.stdout.isTTY) otp = await promptOtp()
@@ -227,7 +229,7 @@ async function publishToNpm(artifact) {
       const clean = otp.trim()
       if (!/^\d{6,8}$/.test(clean)) fail('OTP must be the 6-digit authenticator code (or 8-digit backup code). No npm publication occurred.')
       log('retrying npm publish with the one-time password')
-      result = npm(args, { allowFail: true, env: { npm_config_otp: clean } })
+      result = npm(args, { allowFail: true, env: { npm_config_loglevel: 'error', npm_config_otp: clean } })
     }
   }
   if (result.stdout) process.stdout.write(result.stdout)
