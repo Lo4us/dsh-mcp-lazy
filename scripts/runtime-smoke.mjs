@@ -183,7 +183,7 @@ try {
   console.log(`runtime-smoke: root=${tempRoot}`)
   assert(fs.existsSync(electron), `DSH Electron executable not found: ${electron}`)
   const versionResult = launchDsh(['--version'], { cwd: path.join(tempRoot, 'workspace'), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 15000 })
-  assert(versionResult.status === 0, `cannot launch DSH Desktop CLI at ${cliJs} (${versionResult.error?.code ?? versionResult.status}): ${versionResult.stderr || versionResult.stdout || versionResult.error}`)
+  assert(versionResult.status === 0, `cannot launch DSH Desktop CLI at ${cliJs} (${versionResult.error?.code ?? versionResult.status}). If this is EACCES, the terminal cannot start the Desktop executable; run smoke/release from an Administrator PowerShell on Windows (this smoke must execute the real DSH runtime). Details: ${versionResult.stderr || versionResult.stdout || versionResult.error}`)
   const runtimeVersion = `${versionResult.stdout}`.trim().split(/\r?\n/).pop().trim()
   const port = await freePort()
   writeProfile(tempRoot, 'smoke-base', port)

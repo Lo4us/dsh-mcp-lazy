@@ -28,6 +28,10 @@ npm whoami                     # 必须输出 npm 账号名
 
 不要把 npm token 写入仓库、脚本、聊天或命令行历史；登录态由 npm 自己保存。
 
+## Windows 终端权限
+
+`npm run compat:check` 用纯 Node 读取 `app.asar`，普通终端可运行。`npm run smoke` / `npm run release` 还必须启动真实的 DSH Desktop 可执行文件；若 DSH 以管理员身份运行，从普通（medium integrity）终端启动同一个 exe 会得到 `EACCES`。因此请在“以管理员身份运行”的 Windows PowerShell 中执行发布命令，并保留交互窗口以输入 npm OTP。`release` / `release:check` 在 Windows 上会先用 `whoami /groups` 检查令牌，若不在高完整性/系统上下文则在任何门禁与远端写入前直接给出该提示；`compat:check` 不要求提权。不要用跳过 smoke 的方式绕过这个环境限制；也不要把 OTP 写入脚本或聊天。
+
 ## 每次更新与发布（固定顺序）
 
 1. 先过 DSH 升级适配门禁：见 `docs/UPGRADE-ADAPTATION.md`。修改运行代码、测试和 `engines.dsh`；更新 `docs/VERIFICATION.md` 和 `README.md` 的支持范围。
@@ -58,7 +62,7 @@ npm whoami                     # 必须输出 npm 账号名
 `scripts/release.mjs` 的行为：
 
 - 前置：必须位于 `main`、无未提交的 tracked 改动、`origin/main` 是当前 HEAD 的祖先、`npm whoami` 成功、同版本 tag 不存在或指向同一提交。npm 未登录时在**任何远端写入前**退出。`git fetch`、推送与远端 main 回读遇连接超时/重置等瞬时网络错误自动重试最多 3 次（间隔 2s、4s）；非网络错误立即失败并保留原始 stderr。
-- 门禁：`npm test` → `npm run compat:check` → `npm run smoke`（Windows Desktop；真实打包产物 + 隔离 `DSH_HOME`）。失败则不发任何远端。
+- 门禁：`npm test` → `npm run compat:check` → `npm run smoke`（Windows Desktop；真实打包产物 + 隔离 `DSH_HOME`，需要在能启动 Desktop exe 的管理员终端运行）。失败则不发任何远端。
 - 打包：在可丢弃目录 `.release/` 重新 `npm pack`，检查不含 `node_modules`、`.env`、临时目录；记录 tarball SHA256 与 npm integrity。
 - 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
 - GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。

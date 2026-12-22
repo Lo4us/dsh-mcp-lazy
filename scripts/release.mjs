@@ -159,7 +159,16 @@ function pack() {
   }
 }
 
+function requireWindowsDesktopAccess() {
+  if (process.platform !== 'win32') return
+  const groups = spawnSync('whoami.exe', ['/groups'], { encoding: 'utf8', timeout: 10000 })
+  if (groups.status === 0 && !/S-1-16-12288|S-1-16-16384/.test(groups.stdout)) {
+    fail('Windows release gates must run from an Administrator PowerShell. DSH Desktop is running with an elevated token; a normal terminal receives EACCES when the smoke gate launches the same executable. compat:check alone still works in a normal terminal. No remote writes were performed.')
+  }
+}
+
 function runGates() {
+  requireWindowsDesktopAccess()
   log(`gate 1/3: npm test (${name}@${version}, DSH host must be the verified version)`)
   npm(['test'], { inherit: true })
   log('gate 2/3: npm run compat:check')
