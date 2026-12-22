@@ -114,7 +114,7 @@ npm run smoke
 ```
 
 - 单元测试使用真实 ESM 入口与一个遵守当前 `getAll/restrict` 语义的轻量测试替身（21 项），覆盖按 Agent 隔离、轮末与异常回合释放、sticky 保留、上限原子拒绝、目录变更、原生 guidance 准入与共存、瞬时失败重试、非法参数拒绝与卸载清理。
-- `npm run compat:check` 只读检查已安装 DSH 的版本与关键源码契约（普通 Node 会自动切到 DSH 自带 Electron 运行时读取 `app.asar`）。
+- `npm run compat:check` 只读检查已安装 DSH 的版本与关键源码契约。普通 Node 直接解析 `app.asar` 头部与条目读取已安装源码，不需要启动 Electron，也不依赖管理员终端权限。
 - `npm run smoke` 把本包打成 tarball、安装到临时 `DSH_HOME` 的隔离 profile，使用真实 Desktop 同版 CLI + 本地 mock MCP/模型，自动验证 **eager 对照 → 初始隐藏 → 搜索不泄露 → 加载后下一步可调用 → 真实 echo 成功 → 下一轮重新隐藏**，并另起隔离 profile 验证 **`serverName` 含 `__` 的原生 on-demand loader 共存**。不访问外部模型、不改主 profile；默认清理临时目录，`-- --keep` 保留原始请求日志。
 - 最近一次实测数字和边界见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 

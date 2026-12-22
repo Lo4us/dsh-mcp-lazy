@@ -148,8 +148,20 @@ function dshEnv(tempRoot, profile, extra = {}) {
   return env
 }
 
+function launchDsh(args, options) {
+  let last
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    last = spawnSync(electron, ['--expose-internals', cliJs, ...args], options)
+    const code = last.error?.code
+    if (!last.error && last.status !== null) return last
+    if (!['EACCES', 'EBUSY', 'EPERM', 'ETIMEDOUT'].includes(code) || attempt === 4) return last
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500 * attempt)
+  }
+  return last
+}
+
 function runDsh(tempRoot, profile, args) {
-  return spawnSync(electron, ['--expose-internals', cliJs, '--profile', profile, ...args], {
+  return launchDsh(['--profile', profile, ...args], {
     cwd: path.join(tempRoot, 'workspace'),
     env: dshEnv(tempRoot, profile),
     encoding: 'utf8',
@@ -170,8 +182,8 @@ let passed = false
 try {
   console.log(`runtime-smoke: root=${tempRoot}`)
   assert(fs.existsSync(electron), `DSH Electron executable not found: ${electron}`)
-  const versionResult = spawnSync(electron, ['--expose-internals', cliJs, '--version'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 15000 })
-  assert(versionResult.status === 0, `cannot launch DSH Desktop CLI at ${cliJs}: ${versionResult.stderr || versionResult.error}`)
+  const versionResult = launchDsh(['--version'], { cwd: path.join(tempRoot, 'workspace'), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 15000 })
+  assert(versionResult.status === 0, `cannot launch DSH Desktop CLI at ${cliJs} (${versionResult.error?.code ?? versionResult.status}): ${versionResult.stderr || versionResult.stdout || versionResult.error}`)
   const runtimeVersion = `${versionResult.stdout}`.trim().split(/\r?\n/).pop().trim()
   const port = await freePort()
   writeProfile(tempRoot, 'smoke-base', port)

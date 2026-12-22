@@ -30,7 +30,7 @@ cd C:\Daily\dsh-mcp-lazy-plus
 npm run compat:check
 ```
 
-脚本在普通 Node 下会自动用 DSH 自带 Electron 读 `app.asar`。预期对新版本首先出现 `FAIL plugin declares compatibility...`（精确锁定起作用）；其余契约若 FAIL，定位到下表的具体接缝。
+脚本在普通 Node 下直接只读解析 `app.asar`，不启动 Electron，因此不依赖桌面进程权限或提权终端。预期对新版本首先出现 `FAIL plugin declares compatibility...`（精确锁定起作用）；其余契约若 FAIL，定位到下表的具体接缝。
 
 ## 3. 七个升级检查点与本插件的具体判据
 
