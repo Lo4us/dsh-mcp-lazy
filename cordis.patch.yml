@@ -1,5 +1,8 @@
 - insert:
-    - id: mcp-lazy-manager
-      name: '@yilinxiao/dsh-mcp-lazy'
+    - id: mcp-lazy-plus
+      name: dsh-mcp-lazy-plus
       config:
-        mode: manager
+        retention: turn
+        maxExposedTools: 64
+        searchLimit: 8
+        alwaysVisible: []

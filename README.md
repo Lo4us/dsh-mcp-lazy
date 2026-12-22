@@ -1,225 +1,132 @@
-# DSH MCP Lazy（@yilinxiao/dsh-mcp-lazy）
+# dsh-mcp-lazy-plus
 
-这是一个给 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 使用的插件。
+为 DeepSeek Harness Desktop 设计的 MCP 工具按需披露插件。它把当前会话用不到的 MCP 工具 schema 从模型请求中收起，只保留一个固定的小路由工具 `mcp_lazy`；需要时搜索、按工具或按服务器加载，模型下一步即可调用，轮末自动隐藏（可配置）。
 
-一句话说明它的用途：**MCP 装得越多，模型每轮都要读取的工具说明就越多；这个插件会先把暂时用不到的工具说明藏起来，需要时再加载，从而减少 Token 消耗。**
+> 本项目是 [leaforbook/dsh-mcp-lazy](https://github.com/leaforbook/dsh-mcp-lazy) 的 fork，针对 DSH Desktop 0.3.0-rc.2 重写了自动管理路径。原项目 copyright (c) 2026 leaforbook，MIT；原仓库历史保留在 fork 中。
 
-当前版本：`0.5.1`
+已验证目标：DSH Desktop `0.3.0-rc.2`（Windows，`Runtime.getVersion` 与 `dsh --version` 一致）。`engines.dsh` **精确锁定为 `0.3.0-rc.2`**：任何新 Desktop 版本都必须先运行适配门禁、通过后再把验证过的版本写入范围，避免升级后插件静默失效。流程见 [升级适配流程](docs/UPGRADE-ADAPTATION.md)。
 
-## 它解决了什么问题
+## 解决的痛点
 
-假设你在 DSH 里装了文件、浏览器、数据库等多个 MCP。即使当前问题只需要文件工具，所有 MCP 的工具名称、说明和参数也可能一起进入模型上下文，白白占用 Token。
+本机 2026-12-22 当前会话的首个 `request/header` 记录了 333 个工具定义、序列化 UTF-8 800,487 字节；其中大部分来自 13 个已启用的 MCP。原生 `toolLoading: on-demand` 本身有效，但：
 
-安装本插件后：
+- 本机原生 MCP 行没有开启它（默认 `eager`）。
+- 即使开启，原生机制也是“每服务器一个 `load_tools` + 系统提示中列出该服务器全部工具摘要”，工具加载后保留到 Agent 销毁，且没有全局搜索、预算上限、显式卸载或按轮回收。
+- 参考项目 `leaforbook/dsh-mcp-lazy@0.5.1` 的自动管理路径在当前 DSH 上因 `ctx.tools.schemas()` 被移除而直接退出。
 
-1. 新会话开始时，兼容 MCP 的大量工具不会全部出现。在这些被接管的 MCP 工具中，模型只会看到一个路由工具：`mcp__router__search_and_activate`。
-2. 当任务需要某个 MCP 时，路由工具会找到它，并只向当前会话显示这个 MCP 的工具。
-3. 当前轮结束后，这些工具会再次隐藏，下一轮不用重复携带。
-4. 其他会话不会继承本会话已经加载的工具。
+## 特性与参考项目对比
 
-这个过程叫做 **Schema 按需披露**。这里的 Schema 可以简单理解为“模型调用工具前必须阅读的工具说明书”。
+| 维度 | 参考项目自动管理（0.5.1） | 本插件 |
+|---|---|---|
+| 当前 DSH 目录 API | 要求已移除的 `tools.schemas()`，0.3.0-rc.2 不接管 | 使用现行 `tools.getAll()` / `restrict()`，实测运行 |
+| 路由输入 | 只接受非空 `query`；零分或并列不选 | `search` 支持关键词/服务器/完整工具名；空查询列服务器；Top-K 与总数 |
+| 加载粒度 | 一次只能选一个服务器，整台暴露 | 可按单个/多个工具、整台服务器、跨服务器批量加载；支持完整名或 `server + 短名` |
+| 可见性保留 | 每 Agent 只保留一个 `selectedServer`；加载另一台会顶掉前一台 | 每 Agent 独立Map，可同时暴露多个服务器的不同工具子集 |
+| 释放策略 | 只有轮末全隐藏（自动管理） | `retention: turn|sticky`，可按次覆盖；显式 `unload` 与 `status` |
+| 预算 | 无 | `maxExposedTools` 原子上限，超限不部分加载 |
+| 常驻例外 | 无自动项白名单 | `alwaysVisible` 可按服务器名或完整工具名豁免 |
+| 原生 `on-demand` | 视为普通工具，可能试图接管其 loader | 按原生 loader 的 `guidance.section` 元数据识别真实 server 并整段放行，避免冲突与误判 |
+| 失败处理 | 当轮 fail-open、断线保活等 | 限制设置失败 fail-open 并节流日志；目录签名变化自动重试；不放宽执行权限 |
+| 已存在 Agent | 只监听新建 Agent，安装前 Agent 不接管 | 安装时用 `agents.list()` 补齐现有 Agent，并监听新建/销毁 |
+| 常驻提示成本 | 一个路由 schema | 一个路由 schema，无系统提示目录 |
+| 连接层懒启动/保温 | 显式 server 模式支持 | 未提供；连接、超时、重试、输出校验完全复用原生 `dsh-mcp-client` |
 
-普通 DSH 工具不会被隐藏。不符合要求、无法安全接管的 MCP 也会保持原样，因此不会为了节省 Token 影响工具使用。
+**设计取舍**：不重写 MCP 执行器。第三方 MCP 的工具仍由原生客户端注册和执行，图片/附件投影、输出 schema 校验、撤销、重连与会话审计保持原样。期望“平时不启动 MCP 进程”的用户不在本插件自动模式覆盖范围；需要该能力可继续使用原生/参考项目的显式连接模式。
 
 ## 安装
 
-```sh
-dsh plugin --profile web add @yilinxiao/dsh-mcp-lazy
+发布到 npm 后：
+
+```powershell
+dsh plugin --profile desktop add dsh-mcp-lazy-plus
 ```
 
-安装后重启 DSH 即可。插件会自动发现已经安装的兼容 MCP，不需要逐个填写 MCP 地址、请求头或密钥。
+直接从 GitHub fork 安装：
 
-源码和版本记录在 [GitHub](https://github.com/leaforbook/dsh-mcp-lazy)。
+```powershell
+dsh plugin --profile desktop add github:Lo4us/dsh-mcp-lazy
+```
 
-## 装完以后怎么用
+本地开发目录：`C:\Daily\dsh-mcp-lazy-plus`，没有外部运行时依赖：
 
-正常向模型提问即可，不需要手动操作插件。
+```powershell
+dsh plugin --profile desktop add file:C:/Daily/dsh-mcp-lazy-plus
+```
 
-例如你可以说：
+在 DSH Desktop 中也可通过 Plugins → Add plugin 安装。安装/启用会影响整个 `desktop` profile 和后续所有会话。
 
-> 帮我找出项目里所有超过 10 MB 的 PDF 文件。
-
-模型会先通过共享路由找到文件 MCP，再调用它的原生工具。插件只负责决定“什么时候让模型看到哪些工具”，真正的工具调用仍由原 MCP 完成。
-
-安装包会自动加入下面这条 manager 配置：
+安装后的 bundle 默认行：
 
 ```yaml
 - insert:
-    - id: mcp-lazy-manager
-      name: '@yilinxiao/dsh-mcp-lazy'
+    - id: mcp-lazy-plus
+      name: dsh-mcp-lazy-plus
       config:
-        mode: manager
+        retention: turn
+        maxExposedTools: 64
+        searchLimit: 8
+        alwaysVisible: []
 ```
 
-通常不需要手动修改它。
+安装后新建会话生效。禁用可在 profile overlay 写 `- id: mcp-lazy-plus\n  disabled: true`，隐藏的工具会立即由插件 disposer 恢复。
 
-## 能节省多少 Token
+## 使用
 
-节省量取决于你装了多少 MCP，以及它们的工具说明有多长。MCP 越多、工具越复杂，效果通常越明显。
+模型自动使用 `mcp_lazy`，用户无需配置 MCP 地址或密钥：
 
-0.4.0 的显式懒加载模式曾对三个常见 MCP 的工具说明做过统一测量：
-
-| MCP | 原来常驻的工具 | 使用插件后的冷态工具 | 工具说明 Token 减少 |
-| --- | ---: | ---: | ---: |
-| Chrome DevTools MCP 1.7.0 | 29 个 | 2 个控制工具 | 4,585 → 200，减少 95.6% |
-| Playwright MCP 0.0.79 | 24 个 | 2 个控制工具 | 3,452 → 195，减少 94.4% |
-| Filesystem MCP 2026.7.10 | 14 个 | 2 个控制工具 | 1,694 → 190，减少 88.8% |
-| 合计 | 67 个 | 6 个控制工具 | 9,727 → 581，减少 94.0% |
-
-0.5.0 的自动接管测试中，冷态工具说明从 404 Token 降到 63 Token，减少了 84.4%。测试里的工具说明较短，大型 MCP 通常能省下更多绝对 Token。
-
-这里的百分比只表示“工具说明”缩小了多少，不代表整次请求或账单一定下降同样的比例。聊天记录、系统提示和用户输入仍会占用 Token。
-
-<details>
-<summary>查看完整的 Token 计算示例</summary>
-
-以上面三个 MCP 为例，工具说明每轮少了约 9,146 Token。如果请求中还有其他上下文，整次输入大约会变成：
-
-| 其他上下文 | 原总输入 | 使用插件后 | 约减少 | 整次输入降幅 |
-| ---: | ---: | ---: | ---: | ---: |
-| 0 Token | 9,727 | 581 | 9,146 | 94.0% |
-| 10,000 Token | 19,727 | 10,581 | 9,146 | 46.4% |
-| 50,000 Token | 59,727 | 50,581 | 9,146 | 15.3% |
-| 100,000 Token | 109,727 | 100,581 | 9,146 | 8.3% |
-
-这些数据使用 `cl100k_base` 对相同格式的工具说明进行比较，只适合观察前后差异，不等同于 DeepSeek 的精确计费 Token。要核算实际收益，请比较同类请求的 `prompt_tokens` 和缓存命中数据。
-
-</details>
-
-## 哪些 MCP 会被自动接管
-
-插件会先做一次**兼容性准入**检查。只有工具名称清楚、没有冲突，而且能够安全隐藏和重新显示的 MCP，才会被接管。
-
-| MCP 类型 | 插件会怎么处理 | MCP 连接由谁管理 |
-| --- | --- | --- |
-| 显式 `dsh-mcp-lazy` server | 需要时显示工具，并按需建立连接 | 本插件 |
-| 通过兼容性准入的其他 DSH MCP | 需要时显示原 MCP 已注册的工具 | 原 MCP 插件 |
-| 不兼容或无法确认的 MCP | 完全不接管，工具照常可见 | 原 MCP 插件 |
-
-**不兼容的 MCP 保持原样。** 出现命名异常、工具重名、目录不完整或 DSH 能力不足等情况时，插件会主动放弃接管。
-
-技术上，这种处理方式叫 **fail-open**：只要无法确定接管是安全的，就优先保证工具可用，不强求节省 Token。
-
-## 关闭自动接管
-
-如果你想让所有 MCP 恢复原来的显示方式，只禁用 manager 条目即可。在 `$DSH_HOME/profiles/web/cordis.patch.yml` 中加入：
-
-```yaml
-- id: mcp-lazy-manager
-  disabled: true
+```json
+{"action":"search","query":"截图"}
+```
+```json
+{"action":"load","tools":["mcp__windows-mcp__Screenshot"]}
+```
+```json
+{"action":"unload","tools":["mcp__windows-mcp__Screenshot"]}
+```
+```json
+{"action":"status"}
 ```
 
-请保留这段覆盖配置；删掉后，安装包会再次启用 manager。
+- `search` 只返回候选和截断描述，不加载、不改变可见性。
+- `load` 在**下一步**生效；同一助手消息里并行调用刚加载的工具不在该步声明中，会失败。先等 `mcp_lazy` 返回，再调用目标工具。
+- 默认 `turn`：本轮结束的 `agent/turn-stopping` 清除本轮临时暴露；若回合因错误/中止跳过该事件，还会在持久 `session/event` 的 `turn/end`（以及下一轮 `turn/start`）兜底清理。下一轮重新路由，已用真实 headless 两轮验证。`sticky` 保留至 `unload` 或当前存活 Agent 销毁，**不跨 Host 重启/冷启动 resume 持久化**（重新加载后回到隐藏态，由模型再加载；这是内存态，有意不把插件私有状态写进会话日志）。`load` 可带 `retention` 覆盖单次；`status` 可看每个工具的当前模式。
+- `maxExposedTools` 统计当前 Agent 真实可见托管工具总数，不是调用次数；加载部分已可见工具不重复计数。
+- `alwaysVisible` 示例：`["windows-mcp", "mcp__fastsh__run"]`。整台服务器或指定工具不参与隐藏。
+- 当某台服务器由原生 `toolLoading: on-demand` 管理时，它会出现 `mcp__<server>__load_tools`，并带有原生 guidance 标识 `mcp:<server>:tools`；本插件依据这个元数据识别并跳过该服务器的所有工具，`status` 标记 `nativeOnDemand`，也支持 `serverName` 本身含 `__` 的合法名字。原生加载后的工具注册在 Agent 自有层，`tools.restrict()` 无法隐藏它们，因此跳过是正确边界。普通 eager server 即使真的提供名为 `load_tools` 的原始工具（无原生 guidance），仍会被正常托管。
 
-它只关闭自动接管，显式 lazy server 配置不会受影响。你不需要卸载 npm 包，也不用修改其他 MCP 的地址、请求头或密钥。
+## 配置
 
-## 需要连 MCP 时才启动它
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `retention` | `turn` | `turn` 轮末隐藏；`sticky` 到当前存活 Agent 销毁或显式卸载（不跨 Host 重启） |
+| `maxExposedTools` | `64` | 每 Agent 同时可见的托管 MCP 工具上限，正整数 |
+| `searchLimit` | `8` | 搜索结果默认条数，1–50 |
+| `alwaysVisible` | `[]` | 永不由本插件隐藏的服务器名或完整工具名数组 |
 
-自动接管主要减少模型看到的工具说明，不会关闭第三方 MCP 进程。
+`Config` 由插件入口显式校验；拼错字段或非法值会直接报错，不静默降级。未传配置时使用默认值。
 
-如果你还希望某个 MCP 平时不连接、用到时才启动，可以把它显式配置为本插件的 server。这称为**连接层懒加载**。
+## 验证
 
-<details>
-<summary>查看 stdio 和 HTTP 配置示例</summary>
-
-在对应配置目录的 `cordis.patch.yml` 中加入：
-
-```yaml
-- insert:
-    - id: mcp-lazy
-      name: '@yilinxiao/dsh-mcp-lazy'
-      config:
-        transport: stdio
-        serverName: filesystem
-        command: npx
-        args: [-y, '@modelcontextprotocol/server-filesystem', '/tmp']
-        connectTimeoutMs: 30000
-        discoveryTimeoutMs: 60000
-        maxToolListPages: 100
-        reconnectAttempts: 1
-        autoActivate: false
-        releaseOnTurnEnd: true
-        warmIdleMs: 300000
-        routingHints: [文件, 目录]
-
-    - id: mcp-lazy
-      name: '@yilinxiao/dsh-mcp-lazy'
-      config:
-        transport: streamable-http
-        serverName: remote-api
-        url: http://127.0.0.1:8000/mcp
-        headers: {}
-        warmIdleMs: 300000
-        routingHints: [远程接口, API]
-```
-
-</details>
-
-### 显式 server 配置说明
-
-| 配置项 | 默认值 | 说明 |
-| --- | --- | --- |
-| `transport` | 无 | 必填。使用 `stdio` 或 `streamable-http`。 |
-| `serverName` | 无 | 必填。服务器简称，只能使用字母、数字、下划线和短横线，最长 32 个字符。 |
-| `command` / `args` / `env` / `cwd` | 无 | `stdio` 模式下的启动命令、参数、环境变量和工作目录。 |
-| `url` / `headers` | 无 | HTTP 模式下的服务地址和请求头。 |
-| `toolCallTimeoutMs` | `60000` | 一次工具调用最多等待多少毫秒。 |
-| `connectTimeoutMs` | `30000` | 建立连接最多等待多少毫秒。 |
-| `discoveryTimeoutMs` | `60000` | 读取一页工具目录最多等待多少毫秒。 |
-| `maxToolListPages` | `100` | 一次最多读取多少页工具目录。 |
-| `reconnectAttempts` | `1` | 意外断开后最多自动重连几次，设为 `0` 可关闭。 |
-| `autoActivate` | `false` | 是否在 DSH 启动时立即连接。开启后不再按需连接。 |
-| `releaseOnTurnEnd` | `true` | 当前轮结束后是否隐藏已经加载的工具说明。 |
-| `warmIdleMs` | `300000` | 工具隐藏后继续保留连接多久，默认 5 分钟；设为 `0` 会立即断开。 |
-| `routingHints` | `[]` | 帮助路由器识别这个 MCP 的关键词，如业务名、能力或常用叫法。 |
-
-连接保温的作用是：本轮结束后先隐藏工具说明，但暂时不断开 MCP。短时间内再次使用时，可以直接复用连接，减少等待。
-
-## 怎么确认插件已经生效
-
-1. 安装并重启 DSH。
-2. 新建一个会话。
-3. 在冷态工具列表中，已经被接管的 MCP 工具应该隐藏，只留下共享路由 `mcp__router__search_and_activate`；普通 DSH 工具仍然可见。
-4. 提出一个需要某个 MCP 的任务。路由完成后，模型应该只看到这个 MCP 的工具，并能正常调用。
-5. 新建另一个会话。前一个会话加载过的 MCP 工具不应出现在新会话中。
-
-如果某个 MCP 一直可见，通常说明它没有通过兼容性检查，因此被保留为原来的工作方式。这不代表插件失效。
-
-## 兼容性
-
-已经测试的 DSH 版本：`0.1.0-rc.6、0.1.0-rc.7 和 0.1.0-rc.8`。
-
-插件实际通过 DSH 是否提供所需能力来决定能否启用，而不是只看版本号。如果缺少工具目录读取、工具查询或按会话隐藏工具等能力，插件不会施加全局限制。
-
-DSH 升级大版本后，建议先运行本仓库的兼容测试，再用于重要环境。
-
-## 使用限制
-
-- 自动接管只减少模型侧的工具说明，不负责停止、重启或代理第三方 MCP 进程。
-- 只有能够被准确识别、安全隐藏并重新显示的完整 MCP，才会被接管。
-- 不支持 `tool.execution.taskSupport === 'required'` 的任务型工具，调用时会直接返回错误。
-- 自动重连次数有限。超过次数后，需要重新调用 `activate`。
-- 保温连接只存在于当前 DSH 进程中，不会写入磁盘。DSH 重启后需要重新读取工具目录。
-- Token 数据是工具说明的近似测量，不能直接换算为账单金额。
-
-## 给开发者的工作原理
-
-1. manager 监听 DSH 的工具目录，只接管能够完整识别的 `mcp__<server>__<tool>` 工具组。普通工具、重名工具和无法确认来源的 MCP 直接放行。
-2. 每个会话都有独立的隐藏列表。路由器选中一个 MCP 后，只在当前会话中显示它的工具。
-3. 当前轮结束或会话关闭时，插件会恢复隐藏状态并清理会话数据。
-4. 目录发生变化或隐藏操作失败时，插件会执行 fail-open，恢复原工具的可见性。
-5. 对第三方 MCP，插件只显示原 MCP 注册的工具定义，不替换执行器。因此图片、附件、权限、审计、重试和进程生命周期仍由原插件负责。
-6. 对显式配置的 server，插件还负责连接层懒加载、工具目录分页、有限重连和连接保温，支持 `stdio` 与 `streamable-http`。
-
-## 测试
-
-```sh
-npm ci --legacy-peer-deps --ignore-scripts
+```powershell
 npm test
+npm run compat:check
+npm run smoke
 ```
 
-测试覆盖自动接管、会话隔离、动态工具目录、安全放行、原 MCP 执行器保留、显式 server 生命周期，以及真实 stdio MCP 的分页、调用和目录变化通知。CI 还会测试 DSH rc.6、rc.7 和 rc.8。
+- 单元测试使用真实 ESM 入口与一个遵守当前 `getAll/restrict` 语义的轻量测试替身（21 项），覆盖按 Agent 隔离、轮末与异常回合释放、sticky 保留、上限原子拒绝、目录变更、原生 guidance 准入与共存、瞬时失败重试、非法参数拒绝与卸载清理。
+- `npm run compat:check` 只读检查已安装 DSH 的版本与关键源码契约（普通 Node 会自动切到 DSH 自带 Electron 运行时读取 `app.asar`）。
+- `npm run smoke` 把本包打成 tarball、安装到临时 `DSH_HOME` 的隔离 profile，使用真实 Desktop 同版 CLI + 本地 mock MCP/模型，自动验证 **eager 对照 → 初始隐藏 → 搜索不泄露 → 加载后下一步可调用 → 真实 echo 成功 → 下一轮重新隐藏**，并另起隔离 profile 验证 **`serverName` 含 `__` 的原生 on-demand loader 共存**。不访问外部模型、不改主 profile；默认清理临时目录，`-- --keep` 保留原始请求日志。
+- 最近一次实测数字和边界见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-## 许可证
+## 发布与双端同步
 
-MIT
+本仓库的 npm 包为 [dsh-mcp-lazy-plus](https://www.npmjs.com/package/dsh-mcp-lazy-plus)，GitHub fork 为 [Lo4us/dsh-mcp-lazy](https://github.com/Lo4us/dsh-mcp-lazy)。每次更新先在旧版 Desktop 上完成适配和全部门禁，再运行 `npm run release` 同步推送 GitHub `main`、创建 `v<version>` tag 与 GitHub Release，并发布同一份 tarball 到 npm；脚本最后会核对两端版本。完整步骤和回滚方式见 [docs/RELEASING.md](docs/RELEASING.md)。升级 Desktop 前的前置适配见 [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)。
+
+## 目录
+
+- [index.js](index.js)：Cordis 函数插件、可见性状态机与 `mcp_lazy` 四个 action。
+- [lib/core.js](lib/core.js)：纯逻辑——目录分组、原生准入、搜索打分、加载目标解析。
+- [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)：升级前适配的检查点、门禁流程、回滚。
+- [docs/VERIFICATION.md](docs/VERIFICATION.md)：本机证据与限制。
+- [docs/DETAIL.md](docs/DETAIL.md)：Plugins 页显示的功能说明。
+- [docs/RELEASING.md](docs/RELEASING.md)：GitHub 与 npm 双端同步发布、校验和回滚。

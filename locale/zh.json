@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "MCP 按需加载",
+    "description": "把 MCP 工具定义从常驻上下文中收起，需要时按会话搜索、加载，并可随时卸载；保留原生 on-demand 服务器不动。",
+    "detail": "docs/DETAIL.md"
+  }
+}

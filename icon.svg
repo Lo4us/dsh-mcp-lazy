@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="MCP lazy loader">
+  <rect width="64" height="64" rx="14" fill="#15212a"/>
+  <path d="M14 19h36v8H14z" fill="#f2f6f8"/>
+  <path d="M14 31h25v8H14z" fill="#7fd1c7"/>
+  <path d="M14 43h14v8H14z" fill="#7fd1c7" opacity="0.55"/>
+  <path d="M45 33l7 7-7 7" fill="none" stroke="#f2f6f8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

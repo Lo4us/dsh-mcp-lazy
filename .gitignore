@@ -2,3 +2,6 @@ node_modules/
 .worktrees/
 *.log
 .DS_Store
+*.tgz
+coverage/
+.release/

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "MCP lazy loader",
+    "description": "Keeps MCP tool schemas out of the context window until needed. Search the catalog, expose selected tools per agent, and hide them again; leaves native on-demand servers untouched.",
+    "detail": "docs/DETAIL.md"
+  }
+}

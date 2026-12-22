@@ -1,66 +1,66 @@
 {
-  "name": "@yilinxiao/dsh-mcp-lazy",
-  "version": "0.5.1",
-  "description": "MCP lazy-loading, dynamic tool-loading, and Tool Router plugin for DeepSeek Harness with fail-open schema progressive disclosure: hide compatible MCP tool schemas until routed to reduce context bloat and save tokens, while explicit lazy connections stay warm. · DSH 的 MCP懒加载、动态加载工具与 Tool Router 插件：按需披露兼容 MCP Schema，减少工具过多造成的上下文膨胀和 Token 浪费；不兼容时保持直通，显式懒加载连接继续保温。",
+  "name": "dsh-mcp-lazy-plus",
+  "version": "0.1.0",
+  "description": "Fork of leaforbook/dsh-mcp-lazy. On-demand MCP disclosure for DeepSeek Harness: one tiny router, per-agent exposure, budget caps, searchable catalog, and native on-demand coexistence.",
   "type": "module",
-  "main": "lib/index.js",
   "license": "MIT",
+  "author": "Lo4us",
+  "contributors": [
+    "leaforbook (original dsh-mcp-lazy)"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leaforbook/dsh-mcp-lazy.git"
+    "url": "git+https://github.com/Lo4us/dsh-mcp-lazy.git"
   },
-  "homepage": "https://github.com/leaforbook/dsh-mcp-lazy#readme",
+  "homepage": "https://github.com/Lo4us/dsh-mcp-lazy#readme",
   "bugs": {
-    "url": "https://github.com/leaforbook/dsh-mcp-lazy/issues"
-  },
-  "keywords": [
-    "deepseek",
-    "harness",
-    "dsh",
-    "dsh-plugin",
-    "mcp",
-    "model-context-protocol",
-    "lazy-loading",
-    "token-saving",
-    "token-savings",
-    "context-optimization",
-    "tool-schema",
-    "tool-router",
-    "mcp-router",
-    "on-demand-tools",
-    "progressive-disclosure"
-  ],
-  "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "prepublishOnly": "npm test"
+    "url": "https://github.com/Lo4us/dsh-mcp-lazy/issues"
   },
   "publishConfig": {
     "access": "public"
   },
-  "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.1",
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "zod": "^4.4.3"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/dsh-subprocess": "^0.1.0-rc.6",
-    "@deepseek-ai/dsh-tools": "^0.1.0-rc.6"
-  },
+  "main": "./index.js",
   "exports": {
-    ".": "./lib/index.js",
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
+    "index.js",
     "lib",
-    "LICENSE",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "docs",
+    "scripts",
+    "test",
+    "dsh-plugin.naming.json"
   ],
+  "engines": {
+    "node": ">=22",
+    "dsh": "0.3.0-rc.2"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "compat:check": "node scripts/compat-check.mjs",
+    "smoke": "node scripts/runtime-smoke.mjs",
+    "release:check": "node scripts/release.mjs --dry-run",
+    "release": "node scripts/release.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
-  "engines": {
-    "node": ">=20"
-  }
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "mcp",
+    "on-demand",
+    "lazy-loading",
+    "context-window",
+    "fork"
+  ]
 }

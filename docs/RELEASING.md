@@ -1,0 +1,78 @@
+# GitHub 与 npm 双端同步发布
+
+## 发布坐标
+
+- GitHub fork：https://github.com/Lo4us/dsh-mcp-lazy （原仓库 `leaforbook/dsh-mcp-lazy`，fork 关系保留）
+- npm：https://www.npmjs.com/package/dsh-mcp-lazy-plus
+- 版本标签：`v<package.json version>`，例如 `v0.1.0`
+- 安装：
+  - npm：`dsh plugin --profile desktop add dsh-mcp-lazy-plus`
+  - GitHub：`dsh plugin --profile desktop add github:Lo4us/dsh-mcp-lazy`
+  - 本机源码：`dsh plugin --profile desktop add file:C:/Daily/dsh-mcp-lazy-plus`
+
+GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tarball 三者必须来自同一工作树与同一份打包字节。
+
+## 一次性登录
+
+```powershell
+gh auth status                 # 当前已登录 Lo4us；推送含 .github/workflows 的提交需 repo + workflow 权限
+npm login --auth-type=web      # 当前机器未登录 npm；首次发布前由账号所有者完成浏览器登录/2FA
+npm whoami                     # 必须输出 npm 账号名
+```
+
+不要把 npm token 写入仓库、脚本、聊天或命令行历史；登录态由 npm 自己保存。
+
+## 每次更新与发布（固定顺序）
+
+1. 先过 DSH 升级适配门禁：见 `docs/UPGRADE-ADAPTATION.md`。修改运行代码、测试和 `engines.dsh`；更新 `docs/VERIFICATION.md` 和 `README.md` 的支持范围。
+2. 手工确定并同时更新版本号：`package.json.version`、`docs/releases/v<version>.md`（必要时 CHANGELOG）。脚本不会自动决定或提升版本号。
+3. 本地验证（`npm run release` 会自动重跑）：
+
+   ```powershell
+   npm test
+   npm run compat:check
+   npm run smoke
+   npm run release:check
+   ```
+
+4. 提交代码到本地 `main`，工作树必须干净：
+
+   ```powershell
+   git add -A
+   git status --short
+   git commit -m "release: v0.2.0"
+   ```
+
+5. 一条命令同步：
+
+   ```powershell
+   npm run release
+   ```
+
+`scripts/release.mjs` 的行为：
+
+- 前置：必须位于 `main`、无未提交的 tracked 改动、`origin/main` 是当前 HEAD 的祖先、`npm whoami` 成功、同版本 tag 不存在或指向同一提交。npm 未登录时在**任何远端写入前**退出。
+- 门禁：`npm test` → `npm run compat:check` → `npm run smoke`（Windows Desktop；真实打包产物 + 隔离 `DSH_HOME`）。失败则不发任何远端。
+- 打包：在可丢弃目录 `.release/` 重新 `npm pack`，检查不含 `node_modules`、`.env`、临时目录；记录 tarball SHA256 与 npm integrity。
+- 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
+- GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。
+- npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。不重新打包，确保字节与 GitHub 附件一致。
+- 回读验证：查询 npm 同版本 version/dist.integrity/dist-tags/tarball、GitHub Release 附件 digest 与远端 main commit；全部匹配后写 `.release/release-manifest.json`（含 commit、URLs、SHA256、integrity）。最终输出 `SYNC_OK`。
+- 半途失败：脚本可重试。Git 已推/Release 已建而 npm 超时，不会重复上传；同版本字节匹配则跳过 npm publish，继续核对两端。若 npm 已有同版本不同字节，不覆盖，提升版本重发。
+
+## 本机安装与更新
+
+本次安装由 `plugin_manager install_bundle` 完成，profile manifest 指向 `file:C:/Daily/dsh-mcp-lazy-plus`（本地源码链接）。源码更新后：
+
+```powershell
+# 改完并验证后，让当前 profile 重新加载同一条已安装插件行
+```
+
+通过 `plugin_manager set_plugin` 或插件管理页重新启用 `dsh-mcp-lazy-plus`；它应返回 `application: applied`。本地运行文件与发版 tarball 来自同一工作树。npm/GitHub 用户则订阅已发布版本；升级宿主前先按适配流程发布兼容版本，再更新 Desktop。
+
+## 回滚
+
+- 未推送/未发布前失败：删除本地 `.release/` 与本地 tag 后修正重试。
+- GitHub：`gh release delete v<version> --repo Lo4us/dsh-mcp-lazy --yes`，删除错误 tag 并 revert 到上一提交；若只是草稿 Release 可直接删除。
+- npm：优先 `npm deprecate dsh-mcp-lazy-plus@<bad-version> "原因"` 并发布修复版本；不要覆盖已发布版本。确需撤下时在 npm 账号网页或 `npm unpublish` 按 registry 规则操作，并同步删除/标注 GitHub Release，保持两端一致。
+- 本机插件：在 profile overlay 将 `mcp-lazy-plus` 设为 `disabled: true`，或恢复本次备份 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031` 的对应文件；禁用它后原生 MCP 工具立即恢复可见。

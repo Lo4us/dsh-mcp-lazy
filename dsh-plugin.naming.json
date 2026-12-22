@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "policy": "dsh-plugin-naming/v1",
+  "plugin": {
+    "namespace": "local",
+    "name": "mcp-lazy-plus",
+    "coordinate": "local/mcp-lazy-plus",
+    "packageName": "dsh-mcp-lazy-plus"
+  },
+  "names": {
+    "pluginNames": ["mcp-lazy-plus"],
+    "loaderIds": ["mcp-lazy-plus"],
+    "services": [],
+    "tools": ["mcp_lazy"],
+    "commands": [],
+    "skills": [],
+    "skillProviders": [],
+    "events": [],
+    "settingsNamespaces": [],
+    "routes": []
+  }
+}
