@@ -56,6 +56,20 @@ function git(args, options = {}) {
   return run('git', args, options)
 }
 
+function isTransientNetworkFailure(result) {
+  return /Failed to connect|Could not connect|Connection timed out|Connection refused|Could not resolve host|Recv failure|ECONNRESET|ETIMEDOUT|Operation timed out|remote end hung up unexpectedly|early EOF|HTTP.*5\d\d/i.test(`${result?.stderr ?? ''}\n${result?.stdout ?? ''}`)
+}
+
+function gitWithRetry(args, { attempts = 3 } = {}) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const result = git(args, { allowFail: true })
+    if (result.status === 0) return result
+    if (attempt === attempts || !isTransientNetworkFailure(result)) fail(`git ${args.join(' ')} failed`, result)
+    log(`git ${args[0]} hit a transient network failure; retry ${attempt}/${attempts - 1} in ${2 * attempt}s`)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000 * attempt)
+  }
+}
+
 function parseJson(text) {
   const value = JSON.parse(String(text).trim())
   const first = Array.isArray(value) ? value[0] : value
@@ -91,7 +105,7 @@ function preflightGit() {
   if (status !== '') fail(`working tree has uncommitted tracked changes; commit or stash them before releasing:\n${status}`)
   const branch = git(['symbolic-ref', '--short', 'HEAD']).stdout.trim()
   if (branch !== 'main') fail(`release must run from main, current branch is ${branch}`)
-  git(['fetch', 'origin', 'main', '--tags'])
+  gitWithRetry(['fetch', 'origin', 'main', '--tags'])
   if (git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { allowFail: true }).status !== 0) {
     fail('local main is not a fast-forward of origin/main; integrate remote commits first')
   }
@@ -291,7 +305,7 @@ try {
     log(`created annotated tag ${tag} at ${head}`)
   }
   log(`pushing main and ${tag} to ${githubRepo}`)
-  git(['push', '--atomic', 'origin', 'HEAD:refs/heads/main', `refs/tags/${tag}`], { inherit: true })
+  gitWithRetry(['push', '--atomic', 'origin', 'HEAD:refs/heads/main', `refs/tags/${tag}`])
 
   let releaseInfo
   const existingRelease = run('gh', ['release', 'view', tag, '--repo', githubRepo, '--json', 'tagName,isDraft,isPrerelease,url,assets'], { allowFail: true })
@@ -335,7 +349,7 @@ try {
   const npmTagsResult = npm(['view', name, 'dist-tags', '--json'])
   const npmTags = JSON.parse(npmTagsResult.stdout)
   if (npmTags[distTag] !== version) fail(`npm dist-tag ${distTag} is ${npmTags[distTag]}, expected ${version}`)
-  const remoteMain = git(['ls-remote', 'origin', 'refs/heads/main']).stdout.trim().split(/\s+/)[0]
+  const remoteMain = gitWithRetry(['ls-remote', 'origin', 'refs/heads/main']).stdout.trim().split(/\s+/)[0]
   if (remoteMain !== head) fail(`remote main is ${remoteMain}, expected ${head}`)
 
   const manifest = {
