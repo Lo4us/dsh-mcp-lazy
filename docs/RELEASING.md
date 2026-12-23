@@ -14,9 +14,9 @@ GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tar
 
 ## 当前状态（2026-12-23）
 
-- GitHub：fork 已建立；`main` 已推送，`v0.1.0`、`v0.1.1`、`v0.1.2` tag 与对应 GitHub Release 附件已发布。
-- npm：`dsh-mcp-lazy-plus@0.1.0`、`0.1.1`、`0.1.2` 已发布。发布使用账号所有者提供的具备 bypass 2FA 权限的 granular access token，只放在一次性进程环境与临时 npm 配置中，没有写入仓库或持久配置；也可用交互 OTP。
-- 首次发布 `0.1.0` 时 CLI 已返回成功，但 registry 先只显示 `0.0.0-stage` 占位版本，约 4 分钟后 `0.1.0` 才可见。旧脚本只轮询 30 秒，误报验证失败。`0.1.1` 延长到 15 分钟但 npm 12 的 `npm view --json` 返回扁平键 `dist.integrity`，旧代码读嵌套 `dist.integrity` 导致一直等不到结果；`0.1.2` 同时兼容扁平与嵌套字段，并逐项核对 registry integrity、dist-tag、GitHub 附件摘要与远端 main。
+- GitHub：fork 已建立；`main` 已推送，`v0.1.0`、`v0.1.1`、`v0.1.2`、`v0.1.3` tag 与对应 GitHub Release 附件已发布。
+- npm：`dsh-mcp-lazy-plus@0.1.0` 至 `0.1.3` 已发布，`latest=0.1.3`。发布使用账号所有者提供的具备 bypass 2FA 权限的 granular access token，只放在一次性进程环境与临时 npm 配置中，没有写入仓库或持久配置；也可用交互 OTP。
+- 首次发布 `0.1.0` 时 CLI 已返回成功，但 registry 先只显示 `0.0.0-stage` 占位版本，约 4 分钟后 `0.1.0` 才可见。旧脚本只轮询 30 秒，误报验证失败。`0.1.1` 延长到 15 分钟但 npm 12 的 `npm view --json` 返回扁平键 `dist.integrity`，旧代码读嵌套 `dist.integrity` 导致一直等不到结果；`0.1.2` 修复了扁平字段读取，但又因 npm 12 把 `dist-tags` 也包在单元素数组里而在最后的 dist-tag 核对报错；`0.1.3` 对 `dist-tags` 同样做数组归一化，最终自动核对 registry integrity、dist-tag、GitHub 附件摘要与远端 main 并输出 `SYNC_OK`。
 - 本机主 profile 已安装并启用插件；备份位于 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031`。
 
 ## 一次性登录
@@ -65,7 +65,7 @@ npm whoami                     # 必须输出 npm 账号名
 - 前置：必须位于 `main`、无未提交的 tracked 改动、`origin/main` 是当前 HEAD 的祖先、`npm whoami` 成功、同版本 tag 不存在或指向同一提交。npm 未登录时在**任何远端写入前**退出。`git fetch`、推送与远端 main 回读遇连接超时/重置等瞬时网络错误自动重试最多 3 次（间隔 2s、4s）；非网络错误立即失败并保留原始 stderr。
 - 门禁：`npm test` → `npm run compat:check` → `npm run smoke`（Windows Desktop；真实打包产物 + 隔离 `DSH_HOME`，需要在能启动 Desktop exe 的管理员终端运行）。失败则不发任何远端。
 - 打包：在可丢弃目录 `.release/` 重新 `npm pack`，检查不含 `node_modules`、`.env`、临时目录；记录 tarball SHA256 与 npm integrity。
-- 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
+- 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。所有 `npm view --json` 结果按 npm 12 实际形状归一化（数组包装、点号扁平键）。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
 - GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。
 - npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。遇到 2FA 要求时在交互终端隐藏输入 OTP，并通过子进程环境变量 `npm_config_otp` 仅传给本次 publish；不写配置、不打印 OTP、不重新打包，确保字节与 GitHub 附件一致。
 - registry 回读：新版本发布后可能短暂不可见（首次发布看到 `0.0.0-stage` 占位），最多等待 15 分钟；每 10 次轮询打印一次剩余时间。超时会保留 tarball 并提示稍后重跑继续核对，不覆盖已发布版本。

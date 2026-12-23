@@ -388,7 +388,7 @@ try {
     fail(`npm registry verification timed out after ${Math.round(verifyTimeoutMs / 1000)}s for ${name}@${version}; expected integrity ${artifact.integrity}. Publishing may still be under review: rerun the same release later to resume verification without republishing. Do not bump the version until checking npm stage/packument state.`)
   }
   const npmTagsResult = npm(['view', name, 'dist-tags', '--json'])
-  const npmTags = JSON.parse(npmTagsResult.stdout)
+  const npmTags = parseJson(npmTagsResult.stdout)
   if (npmTags[distTag] !== version) fail(`npm dist-tag ${distTag} is ${npmTags[distTag]}, expected ${version}`)
   const remoteMain = gitWithRetry(['ls-remote', 'origin', 'refs/heads/main']).stdout.trim().split(/\s+/)[0]
   if (remoteMain !== head) fail(`remote main is ${remoteMain}, expected ${head}`)
