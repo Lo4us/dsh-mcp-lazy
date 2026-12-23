@@ -76,6 +76,17 @@ function parseJson(text) {
   return first
 }
 
+function npmField(value, key) {
+  if (value === null || typeof value !== 'object') return undefined
+  if (Object.hasOwn(value, key)) return value[key]
+  let cursor = value
+  for (const part of key.split('.')) {
+    if (cursor === null || typeof cursor !== 'object' || !Object.hasOwn(cursor, part)) return undefined
+    cursor = cursor[part]
+  }
+  return cursor
+}
+
 function sha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex')
 }
@@ -295,8 +306,9 @@ try {
   const existingVersion = npm(['view', `${name}@${version}`, 'version', 'dist.integrity', '--json'], { allowFail: true })
   if (existingVersion.status === 0) {
     const info = parseJson(existingVersion.stdout)
-    if (info.dist?.integrity !== artifact.integrity) {
-      fail(`${name}@${version} already exists on npm with different bytes (${info.dist?.integrity}); publish a new version instead of overwriting`)
+    const existingIntegrity = npmField(info, 'dist.integrity')
+    if (existingIntegrity !== artifact.integrity) {
+      fail(`${name}@${version} already exists on npm with different bytes (${existingIntegrity}); publish a new version instead of overwriting`)
     }
     npmAlready = true
     log(`npm already has ${name}@${version} with matching integrity; skipping publish`)
@@ -359,8 +371,8 @@ try {
     if (view.status === 0) {
       try {
         const candidate = parseJson(view.stdout)
-        if (candidate.version === version && candidate.dist?.integrity === artifact.integrity) {
-          npmVerified = candidate
+        if (candidate.version === version && npmField(candidate, 'dist.integrity') === artifact.integrity) {
+          npmVerified = { ...candidate, integrity: npmField(candidate, 'dist.integrity'), tarball: npmField(candidate, 'dist.tarball') }
           break
         }
       } catch {}
@@ -391,12 +403,12 @@ try {
     githubRepo,
     githubReleaseUrl: releaseInfo.url,
     githubAsset: { name: artifact.filename, size: asset.size, digest: asset.digest, sha256: artifact.sha256 },
-    npm: { version: npmVerified.version, integrity: artifact.integrity, tarball: npmVerified.dist.tarball, distTags: npmTags },
+    npm: { version: npmVerified.version, integrity: artifact.integrity, tarball: npmVerified.tarball, distTags: npmTags },
     artifact: { filename: artifact.filename, bytes: artifact.size, sha256: artifact.sha256 },
     verifiedAt: new Date().toISOString(),
   }
   fs.writeFileSync(path.join(releaseDir, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-  log(`SYNC_OK GitHub=${releaseInfo.url} npm=${npmVerified.dist.tarball} sha256=${artifact.sha256}`)
+  log(`SYNC_OK GitHub=${releaseInfo.url} npm=${npmVerified.tarball} sha256=${artifact.sha256}`)
   log(`npm registry became visible after ${attempts} verification attempt(s); manifest=${path.join(releaseDir, 'release-manifest.json')}`)
 } catch (error) {
   console.error(`release: FAILED: ${error instanceof Error ? error.message : String(error)}`)

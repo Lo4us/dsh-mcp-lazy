@@ -87,4 +87,4 @@
 
 - `0.1.0` 上传时 npm CLI 输出 `+ dsh-mcp-lazy-plus@0.1.0` 并返回 0，但 registry 当时只显示 `0.0.0-stage` 占位版本，`npm view dsh-mcp-lazy-plus@0.1.0` 仍为 404，导致旧脚本 30 秒轮询误报失败。约 4 分钟后版本可见，`dist-tags.latest=0.1.0`，`dist.integrity=sha512-X27vgqi8tgQLeVOLuSFNuRsGqeoy7FF9/pIcwFJcou9mOCx9DbgGDKIiAA/mojZwTXNgCUxEWtunwvZt6ReAJA==`。
 - 从 npm 下载 `dsh-mcp-lazy-plus@0.1.0` tarball，SHA256 为 `f3383a6110c05ba04a833af2f811b57748fa424e263af8cf5de68a88f3b3c367`，与 GitHub Release 附件及本地已验收字节完全一致。
-- 因此发布工具修复为：registry 回读默认最多等待 15 分钟；若再次发布遇 `Cannot publish over previously staged version` 不重复提交，只继续等待。工具与包元数据改动发布为 `0.1.1`，不覆盖已发布的 `0.1.0`；其产物哈希和发布回读见 GitHub Release 摘要与交付消息。
+- 因此发布工具修复为：registry 回读默认最多等待 15 分钟；若再次发布遇 `Cannot publish over previously staged version` 不重复提交，只继续等待。`0.1.1` 已通过 token 上传并可见，但旧验证仍误读字段名，所以继续以 `0.1.2` 修正验证器：npm 12 的 `npm view ... --json` 返回扁平键 `dist.integrity` / `dist.tarball`（如 `0.1.1` 的 `sha512-C29RMJyU...`），修复后的脚本同时支持扁平与嵌套两种形状。`0.1.2` 是最终确认 `SYNC_OK` 的版本；产物哈希和发布回读见 GitHub Release 摘要与交付消息。

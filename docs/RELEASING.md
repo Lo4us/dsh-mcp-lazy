@@ -14,9 +14,9 @@ GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tar
 
 ## 当前状态（2026-12-23）
 
-- GitHub：fork 已建立；`main` 已推送，`v0.1.0`、`v0.1.1` tag 与对应 GitHub Release 附件已发布。
-- npm：`dsh-mcp-lazy-plus@0.1.0` 与 `0.1.1` 已发布。发布使用账号所有者提供的具备 bypass 2FA 权限的 granular access token，只放在一次性进程环境与临时 npm 配置中，没有写入仓库或持久配置；也可用交互 OTP。
-- 首次发布 `0.1.0` 时 CLI 已返回成功，但 registry 先只显示 `0.0.0-stage` 占位版本，约 4 分钟后 `0.1.0` 才可见。旧脚本只轮询 30 秒，误报验证失败；`0.1.1` 起轮询上限为 15 分钟（`NPM_VERIFY_TIMEOUT_MS` 可调），并在重跑遇到 `Cannot publish over previously staged version` 时只继续等待验证，不重复提交。
+- GitHub：fork 已建立；`main` 已推送，`v0.1.0`、`v0.1.1`、`v0.1.2` tag 与对应 GitHub Release 附件已发布。
+- npm：`dsh-mcp-lazy-plus@0.1.0`、`0.1.1`、`0.1.2` 已发布。发布使用账号所有者提供的具备 bypass 2FA 权限的 granular access token，只放在一次性进程环境与临时 npm 配置中，没有写入仓库或持久配置；也可用交互 OTP。
+- 首次发布 `0.1.0` 时 CLI 已返回成功，但 registry 先只显示 `0.0.0-stage` 占位版本，约 4 分钟后 `0.1.0` 才可见。旧脚本只轮询 30 秒，误报验证失败。`0.1.1` 延长到 15 分钟但 npm 12 的 `npm view --json` 返回扁平键 `dist.integrity`，旧代码读嵌套 `dist.integrity` 导致一直等不到结果；`0.1.2` 同时兼容扁平与嵌套字段，并逐项核对 registry integrity、dist-tag、GitHub 附件摘要与远端 main。
 - 本机主 profile 已安装并启用插件；备份位于 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031`。
 
 ## 一次性登录
@@ -69,7 +69,7 @@ npm whoami                     # 必须输出 npm 账号名
 - GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。
 - npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。遇到 2FA 要求时在交互终端隐藏输入 OTP，并通过子进程环境变量 `npm_config_otp` 仅传给本次 publish；不写配置、不打印 OTP、不重新打包，确保字节与 GitHub 附件一致。
 - registry 回读：新版本发布后可能短暂不可见（首次发布看到 `0.0.0-stage` 占位），最多等待 15 分钟；每 10 次轮询打印一次剩余时间。超时会保留 tarball 并提示稍后重跑继续核对，不覆盖已发布版本。
-- 回读验证：查询 npm 同版本 version/dist.integrity/dist-tags/tarball、GitHub Release 附件 digest 与远端 main commit；全部匹配后写 `.release/release-manifest.json`（含 commit、URLs、SHA256、integrity）。最终输出 `SYNC_OK`。
+- 回读验证：查询 npm 同版本 version/dist.integrity/dist-tags/tarball（兼容 npm 12 返回的扁平点号键与嵌套对象）、GitHub Release 附件 digest 与远端 main commit；全部匹配后写 `.release/release-manifest.json`（含 commit、URLs、SHA256、integrity）。最终输出 `SYNC_OK`。
 - 半途失败：脚本可重试。Git 已推/Release 已建而 npm 仍在校验，不会重复上传；同版本字节匹配则跳过 npm publish，继续核对两端；若 npm 返回已暂存该版本，则只等待验证完成。若 npm 已有同版本不同字节，不覆盖，提升版本重发。
 
 ## 本机安装与更新
