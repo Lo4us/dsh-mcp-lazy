@@ -35,7 +35,7 @@
 
 ## 安装
 
-发布到 npm 后：
+从 npm 安装：
 
 ```powershell
 dsh plugin --profile desktop add dsh-mcp-lazy-plus
@@ -120,7 +120,7 @@ npm run smoke
 
 ## 发布与双端同步
 
-GitHub fork 为 [Lo4us/dsh-mcp-lazy](https://github.com/Lo4us/dsh-mcp-lazy)，最新 Release 附件是同一份可安装 tarball；目标 npm 包名为 `dsh-mcp-lazy-plus`。当前本机已登录 npm，但发布账号要求写操作 2FA，npm 发布待在交互终端运行 `npm run release` 并输入一次验证器 OTP；当前可直接用上面的 GitHub 或 tarball 方式安装。完成 OTP 后每次更新先在旧版 Desktop 上完成适配和全部门禁，再运行 `npm run release` 同步推送 GitHub `main`、创建 `v<version>` tag 与 GitHub Release，并发布同一份 tarball 到 npm；脚本最后会核对两端版本。完整步骤和回滚方式见 [docs/RELEASING.md](docs/RELEASING.md)。升级 Desktop 前的前置适配见 [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)。
+GitHub fork 为 [Lo4us/dsh-mcp-lazy](https://github.com/Lo4us/dsh-mcp-lazy)，最新 Release 附件是同一份可安装 tarball；npm 包为 [dsh-mcp-lazy-plus](https://www.npmjs.com/package/dsh-mcp-lazy-plus)。每次更新先在旧版 Desktop 上完成适配和全部门禁，再运行 `npm run release` 同步推送 GitHub `main`、创建 `v<version>` tag 与 GitHub Release，并发布同一份 tarball 到 npm；脚本最后会核对两端版本，并等待 npm 新包校验完成。完整步骤和回滚方式见 [docs/RELEASING.md](docs/RELEASING.md)。升级 Desktop 前的前置适配见 [docs/UPGRADE-ADAPTATION.md](docs/UPGRADE-ADAPTATION.md)。
 
 ## 目录
 

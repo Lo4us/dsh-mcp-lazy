@@ -14,8 +14,9 @@ GitHub fork 的 `main`、`v<version>` tag 与 Release 附件、npm 同版本 tar
 
 ## 当前状态（2026-12-23）
 
-- GitHub：fork 已建立；`main` 已推送，`v0.1.0` tag 与 GitHub Release 附件已发布。
-- npm：**尚未发布**。本机已登录（`npm whoami` 成功），但直接 publish 收到 registry 的 `E403`：账号要求写操作 2FA。普通 `npm login --auth-type=web` 会话不足以绕过，必须再提供一次验证器 OTP。在真正的交互终端运行 `npm run release`，脚本会隐藏输入提示 OTP 并只重试一次；无人值守时可由账号所有者仅在单次命令设置 `NPM_OTP` 环境变量，脚本不保存也不打印 OTP。脚本若发现 GitHub 同 tag Release 与附件已存在，会回读并核对摘要，再补发 npm。
+- GitHub：fork 已建立；`main` 已推送，`v0.1.0`、`v0.1.1` tag 与对应 GitHub Release 附件已发布。
+- npm：`dsh-mcp-lazy-plus@0.1.0` 与 `0.1.1` 已发布。发布使用账号所有者提供的具备 bypass 2FA 权限的 granular access token，只放在一次性进程环境与临时 npm 配置中，没有写入仓库或持久配置；也可用交互 OTP。
+- 首次发布 `0.1.0` 时 CLI 已返回成功，但 registry 先只显示 `0.0.0-stage` 占位版本，约 4 分钟后 `0.1.0` 才可见。旧脚本只轮询 30 秒，误报验证失败；`0.1.1` 起轮询上限为 15 分钟（`NPM_VERIFY_TIMEOUT_MS` 可调），并在重跑遇到 `Cannot publish over previously staged version` 时只继续等待验证，不重复提交。
 - 本机主 profile 已安装并启用插件；备份位于 `C:\Daily\dsh-mcp-lazy-plus-lab\profile-backup-20261222-235031`。
 
 ## 一次性登录
@@ -26,7 +27,7 @@ npm login --auth-type=web      # 当前机器未登录 npm；首次发布前由�
 npm whoami                     # 必须输出 npm 账号名
 ```
 
-不要把 npm token 写入仓库、脚本、聊天或命令行历史；登录态由 npm 自己保存。
+不要把 npm token 写入仓库、脚本、聊天或命令行历史。发布只使用本机 npm 登录态，或账号所有者临时设置的 granular token。
 
 ## Windows 终端权限
 
@@ -67,8 +68,9 @@ npm whoami                     # 必须输出 npm 账号名
 - 版本保护：若 npm 同版本已存在，只有 integrity 与本次 tarball 一致才跳过；不一致立即失败，要求发布新版本。稳定版发布前查询 `dist-tags.latest`，拒绝把 latest 退回旧 semver；带 `-` 的预发布版只走 `next` 且 GitHub Release 标记 prerelease。
 - GitHub：必要时创建 annotated tag，`git push --atomic origin HEAD:refs/heads/main refs/tags/v<version>`；用 `gh release create` 创建对应 Release 并上传同一 tarball 附件。已有同状态 Release 时只补缺的附件，可安全重试。
 - npm：`npm publish .release/<tarball> --access public --tag <latest|next> --ignore-scripts`。遇到 2FA 要求时在交互终端隐藏输入 OTP，并通过子进程环境变量 `npm_config_otp` 仅传给本次 publish；不写配置、不打印 OTP、不重新打包，确保字节与 GitHub 附件一致。
+- registry 回读：新版本发布后可能短暂不可见（首次发布看到 `0.0.0-stage` 占位），最多等待 15 分钟；每 10 次轮询打印一次剩余时间。超时会保留 tarball 并提示稍后重跑继续核对，不覆盖已发布版本。
 - 回读验证：查询 npm 同版本 version/dist.integrity/dist-tags/tarball、GitHub Release 附件 digest 与远端 main commit；全部匹配后写 `.release/release-manifest.json`（含 commit、URLs、SHA256、integrity）。最终输出 `SYNC_OK`。
-- 半途失败：脚本可重试。Git 已推/Release 已建而 npm 超时，不会重复上传；同版本字节匹配则跳过 npm publish，继续核对两端。若 npm 已有同版本不同字节，不覆盖，提升版本重发。
+- 半途失败：脚本可重试。Git 已推/Release 已建而 npm 仍在校验，不会重复上传；同版本字节匹配则跳过 npm publish，继续核对两端；若 npm 返回已暂存该版本，则只等待验证完成。若 npm 已有同版本不同字节，不覆盖，提升版本重发。
 
 ## 本机安装与更新
 

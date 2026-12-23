@@ -255,6 +255,11 @@ async function publishToNpm(artifact) {
       result = npm(args, { allowFail: true, env: { npm_config_loglevel: 'error', npm_config_otp: clean } })
     }
   }
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+  if (result.status !== 0 && /Cannot publish over previously staged version/i.test(output)) {
+    log('npm already accepted this version into staged review; waiting for registry validation instead of republishing')
+    return
+  }
   if (result.stdout) process.stdout.write(result.stdout)
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) {
@@ -344,16 +349,31 @@ try {
 
   if (!npmAlready) await publishToNpm(artifact)
   let npmVerified
-  for (let attempt = 0; attempt < 15; attempt += 1) {
+  const configuredTimeout = Number(process.env.NPM_VERIFY_TIMEOUT_MS)
+  const verifyTimeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 15 * 60 * 1000
+  const deadline = Date.now() + verifyTimeoutMs
+  let attempts = 0
+  for (;;) {
+    attempts += 1
     const view = npm(['view', `${name}@${version}`, 'version', 'dist.integrity', 'dist.tarball', 'dist-tags', '--json'], { allowFail: true })
     if (view.status === 0) {
-      npmVerified = parseJson(view.stdout)
-      if (npmVerified.version === version && npmVerified.dist?.integrity === artifact.integrity) break
+      try {
+        const candidate = parseJson(view.stdout)
+        if (candidate.version === version && candidate.dist?.integrity === artifact.integrity) {
+          npmVerified = candidate
+          break
+        }
+      } catch {}
     }
-    await sleep(2000)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    if (attempts === 1 || attempts % 10 === 0) {
+      log(`waiting for npm registry validation of ${name}@${version} (${Math.ceil(remaining / 1000)}s remaining; new-package review can take minutes)`)
+    }
+    await sleep(Math.min(3000, remaining))
   }
-  if (!npmVerified || npmVerified.version !== version || npmVerified.dist?.integrity !== artifact.integrity) {
-    fail(`npm registry verification failed for ${name}@${version}; expected integrity ${artifact.integrity}`)
+  if (!npmVerified) {
+    fail(`npm registry verification timed out after ${Math.round(verifyTimeoutMs / 1000)}s for ${name}@${version}; expected integrity ${artifact.integrity}. Publishing may still be under review: rerun the same release later to resume verification without republishing. Do not bump the version until checking npm stage/packument state.`)
   }
   const npmTagsResult = npm(['view', name, 'dist-tags', '--json'])
   const npmTags = JSON.parse(npmTagsResult.stdout)
@@ -377,6 +397,7 @@ try {
   }
   fs.writeFileSync(path.join(releaseDir, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   log(`SYNC_OK GitHub=${releaseInfo.url} npm=${npmVerified.dist.tarball} sha256=${artifact.sha256}`)
+  log(`npm registry became visible after ${attempts} verification attempt(s); manifest=${path.join(releaseDir, 'release-manifest.json')}`)
 } catch (error) {
   console.error(`release: FAILED: ${error instanceof Error ? error.message : String(error)}`)
   if (artifact) console.error(`release: verified artifact retained at ${artifact.file} (sha256 ${artifact.sha256})`)

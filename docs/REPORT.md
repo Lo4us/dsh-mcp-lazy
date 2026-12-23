@@ -126,6 +126,6 @@
 ### 后续执行记录
 
 - **部署目标已确认并执行**：用户要求直接安装到当前 profile。`plugin_manager install_bundle` 返回 `application: applied`；主会话 `mcp_lazy.status` 实测 `managedServers=15, managedTools=222, hidden=222`，并保留安装前 profile 备份。
-- **发布形态已确认并部分执行**：用户指定 fork 原仓库并同步发布 GitHub 与 npm。GitHub fork `Lo4us/dsh-mcp-lazy` 已推送 `main`、`v0.1.0` tag 与 Release 附件；目标 npm 包名 `dsh-mcp-lazy-plus`。本机 npm 已登录，直接发布返回 registry `E403`（写操作 2FA）；`npm run release` 已支持交互隐藏输入 OTP 后重试，npm 发布待完成该一步。Client 设置页/斜杠命令不在此版本。
-- **主会话真实调用通过**：搜索 `argus get_overview` 不暴露 schema；加载 `mcp__argus__get_overview` 后下一步实际调用成功返回本机实时系统数据。GitHub fork 安装到另一个隔离 profile 也通过真实 mock smoke（`PLUGIN_OK router=true nativeLoader=true`）。npm 已登录但 registry 要求发布写操作 OTP，待在交互终端运行 `npm run release` 输入验证码后续发。
+- **发布形态已确认并部分执行**：用户指定 fork 原仓库并同步发布 GitHub 与 npm。GitHub fork `Lo4us/dsh-mcp-lazy` 与 npm 包 `dsh-mcp-lazy-plus` 均已发布：`0.1.0` 已上线并核对 integrity 与下载 tarball，随后以 `0.1.1` 修正 registry 新包校验等待时间。Client 设置页/斜杠命令不在此版本。
+- **主会话真实调用通过**：搜索 `argus get_overview` 不暴露 schema；加载 `mcp__argus__get_overview` 后下一步实际调用成功返回本机实时系统数据。GitHub fork 安装到另一个隔离 profile 也通过真实 mock smoke（`PLUGIN_OK router=true nativeLoader=true`）。npm 发布已完成：`0.1.0` 与 `0.1.1` 已上线；`0.1.0` 的 registry tarball 与 GitHub Release 附件逐字节哈希一致。
 - 已知但非阻塞：`sticky` 不跨 Host 重启持久化；未做连接层懒启动；真实模型 API、插件管理页渲染与全部 40+ 插件 GUI 回归未做端到端验收。
